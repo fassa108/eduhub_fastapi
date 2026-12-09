@@ -41,10 +41,15 @@ def _verifier_nb_pages(nb: int, unite: str) -> None:
 
 
 def extraire_txt(contenu: bytes) -> str:
-    try:
-        return contenu.decode("utf-8")
-    except UnicodeDecodeError as e:
-        raise FichierIllisible("Le fichier texte n'est pas en UTF-8") from e
+    # Le backend accepte aussi les .txt en Windows-1252 (ancien Bloc-notes) :
+    # on les lit de la même façon, sinon un fichier accepté au dépôt ferait
+    # échouer la génération.
+    for encodage in ("utf-8", "cp1252"):
+        try:
+            return contenu.decode(encodage)
+        except UnicodeDecodeError:
+            continue
+    raise FichierIllisible("Le fichier texte n'est ni en UTF-8 ni en Windows-1252")
 
 
 def extraire_pdf(contenu: bytes) -> str:
