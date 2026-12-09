@@ -1,6 +1,15 @@
 # EduHub — service IA
 
-Service FastAPI qui génère des quiz et des fiches de révision à partir de supports de cours (PDF, DOCX, PPTX, TXT ou texte brut). Il est appelé par le backend Django d'EduHub, jamais directement par le navigateur.
+Service FastAPI qui regroupe tout ce qu'EduHub demande à l'IA (Gemini) :
+
+- quiz et fiches de révision à partir de supports de cours (PDF, DOCX, PPTX, TXT ou texte brut) ;
+- analyse d'accompagnement d'un apprenant en difficulté ;
+- réponses de l'assistant de l'apprenant ;
+- rédaction des rapports de promotion et des bilans individuels.
+
+Il est appelé par les tâches Celery du backend Django, jamais directement par le navigateur. Django lui envoie des données déjà anonymisées : aucun nom ni email d'apprenant ne sort vers le LLM.
+
+Le service ne calcule rien et n'enregistre rien. Les chiffres viennent de Django, l'IA rédige, et chaque réponse du LLM est validée par un schéma Pydantic avant d'être renvoyée. Une réponse mal formée est redemandée jusqu'à `MAX_ESSAIS` fois.
 
 ## Lancer en local
 
@@ -12,11 +21,15 @@ uv run uvicorn app.main:app --reload
 
 Documentation interactive : http://localhost:8000/docs
 
+Si le backend tourne déjà en local, le port 8000 est pris : lancer `uvicorn` avec `--port 8001`. Dans le fonctionnement normal, on n'a pas besoin de lancer ce service à la main : Docker Compose s'en charge depuis le dépôt `backend`.
+
 ## Tests
 
 ```bash
 uv run pytest
 ```
+
+Les tests n'appellent jamais Gemini : le LLM est remplacé par une fonction de test. Ils couvrent l'extraction des fichiers, la validation des réponses, les modèles de secours, le jeton et les limites de taille.
 
 ## Docker
 
@@ -57,5 +70,8 @@ Toutes les valeurs se règlent dans `.env` (voir `.env.example`) ; les valeurs p
 - `GET /health` : état du service.
 - `POST /generate/quiz` (jeton requis) : fichiers (`fichiers`) et/ou texte (`texte`), nombre de questions (`nb_questions`), difficulté (`difficulte` : `facile`, `moyen` ou `difficile`). Renvoie un quiz validé (questions à choix unique ou multiple, avec explication).
 - `POST /generate/fiche` (jeton requis) : fichiers et/ou texte. Renvoie une fiche de révision (titre, résumé, sections en points, à retenir).
+- `POST /generate/accompagnement` (jeton requis, JSON) : la situation d'un apprenant repéré comme décrocheur (signaux, briefs en retard, compétences non acquises, commentaires du formateur, progression comparée à la promotion). Renvoie un diagnostic, des suggestions pour le formateur et un plan d'action pour l'apprenant.
+- `POST /chat` (jeton requis, JSON) : contexte de la formation de l'apprenant (modules, compétences, brief en cours, points à travailler), les 10 derniers messages au plus et la question. Renvoie la réponse de l'assistant.
+- `POST /generate/rapport` (jeton requis, JSON) : indicateurs, évolution, compétences et apprenants d'une promotion (`type` : `promotion`), ou d'un seul apprenant (`type` : `apprenant`). Les apprenants n'y figurent que sous la forme « Apprenant 1 », « Apprenant 2 »… Renvoie la synthèse, les points forts, les points de vigilance, les apprenants à suivre et les recommandations. Un apprenant à suivre que Django n'a pas envoyé est écarté.
 
 Codes d'erreur : `401` jeton invalide, `413` fichier ou texte trop gros, `415` format non supporté, `422` fichier illisible, `502` quiz invalide après plusieurs essais, `503` LLM injoignable (clé absente, quota atteint, délai dépassé) ou jeton non configuré.
