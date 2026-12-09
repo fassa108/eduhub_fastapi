@@ -5,11 +5,23 @@ from docx import Document
 from pptx import Presentation
 from pptx.util import Inches
 
-from app.extraction import FormatNonSupporte, TexteVide, extraire_texte
+from app.extraction import FichierIllisible, FormatNonSupporte, TexteVide, extraire_texte
 
 
 def test_txt():
     assert extraire_texte("cours.txt", "Bonjour le monde".encode()) == "Bonjour le monde"
+
+
+def test_txt_windows_1252():
+    # Fichier enregistré par un ancien Bloc-notes : accepté par le backend
+    contenu = "Réseau : l'élève révise à Noël".encode("cp1252")
+    assert extraire_texte("cours.txt", contenu) == "Réseau : l'élève révise à Noël"
+
+
+def test_txt_illisible():
+    # 0x81 n'existe ni en UTF-8 seul ni en Windows-1252
+    with pytest.raises(FichierIllisible):
+        extraire_texte("cours.txt", b"Bonjour \x81")
 
 
 def test_format_non_supporte():
